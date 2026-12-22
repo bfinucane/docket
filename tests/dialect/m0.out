@@ -1,0 +1,24 @@
+Table
+CUSTOMERS
+ORDERS
+Structure of CUSTOMERS
+Field    Type  Length  Dec  Role
+ROWID    C     10           key
+CUSTNO   C     6            attribute
+NAME     C     20           attribute
+CITY     C     15           attribute
+BALANCE  N     10      2    measure
+Indexes:
+  CUSTOMERS_ID on ROWID (unique)
+  CUSTOMERS_CITY on CITY
+Rows: 3
+Area: 1
+Table: (none)
+Order: (none)
+Filter: (none)
+Relation: (none)
+SET DELETE: OFF
+SET EXACT: OFF
+SET HEADING: ON
+SET CENTURY: OFF
+SET TALK: ON

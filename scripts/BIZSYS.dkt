@@ -1,0 +1,205 @@
+*=====================================================================
+* BIZSYS.DKT - terminal demo port of the classic business system
+* MVP cut: no @/READ, no DBF DDL, no PRIVATE scope,
+* no multi-table transaction. Tables/indexes are created externally.
+*=====================================================================
+SET TALK OFF
+SET CENTURY ON
+SET EXACT ON
+
+DO WHILE .T.
+   CLEAR
+   ? "============================================================"
+   ? "             STANDARD XBASE BUSINESS SYSTEM"
+   ? "============================================================"
+   ? ""
+   ? "  1. Add / View Customers"
+   ? "  2. Add / View Inventory Items"
+   ? "  3. Create Customer Invoice (Updates Stock)"
+   ? "  4. Print Inventory & Valuation Report"
+   ? "  0. Exit System"
+   ? ""
+   ACCEPT "Select Option: " TO cChoice
+   nChoice = VAL(cChoice)
+
+   DO CASE
+   CASE nChoice = 1
+      DO CustModule
+   CASE nChoice = 2
+      DO InvModule
+   CASE nChoice = 3
+      DO SalesModule
+   CASE nChoice = 4
+      DO StockReport
+   CASE nChoice = 0
+      CLOSE DATABASES
+      CLEAR
+      RETURN
+   OTHERWISE
+      ? "Invalid option."
+   ENDCASE
+ENDDO
+
+*---------------------------------------------------------------------
+* MODULE 1: CUSTOMER MASTER ENTRY
+*---------------------------------------------------------------------
+PROCEDURE CustModule
+   USE CUSTOMER INDEX CUSTOMER
+   DO WHILE .T.
+      cId = ""
+      cName = ""
+      cCity = ""
+      cCont = "Y"
+
+      CLEAR
+      ? "------------------------------------------------------------"
+      ? "                    CUSTOMER MASTER ENTRY"
+      ? "------------------------------------------------------------"
+      ACCEPT "Customer ID (Blank to Exit): " TO cId
+      cId = UPPER(TRIM(cId))
+      IF cId = ""
+         EXIT
+      ENDIF
+
+      SEEK cId
+      IF FOUND()
+         ? "Existing Customer: " + TRIM(NAME) + " (" + TRIM(CITY) + ")"
+         ? "Current Balance  : " + STR(BALANCE, 10, 2)
+      ELSE
+         ACCEPT "Company Name : " TO cName
+         ACCEPT "City         : " TO cCity
+         APPEND BLANK
+         REPLACE CUST_ID WITH cId, NAME WITH cName, CITY WITH cCity, BALANCE WITH 0
+         ? "Record Saved."
+      ENDIF
+      ACCEPT "Continue? (Y/N): " TO cCont
+      IF UPPER(TRIM(cCont)) = "N"
+         EXIT
+      ENDIF
+   ENDDO
+   USE
+RETURN
+
+*---------------------------------------------------------------------
+* MODULE 2: INVENTORY MASTER ENTRY
+*---------------------------------------------------------------------
+PROCEDURE InvModule
+   USE INVENT INDEX INVENT
+   DO WHILE .T.
+      cItem = ""
+      cDesc = ""
+      nPrice = 0
+      nQty = 0
+      cCont = "Y"
+
+      CLEAR
+      ? "------------------------------------------------------------"
+      ? "                    INVENTORY MASTER ENTRY"
+      ? "------------------------------------------------------------"
+      ACCEPT "Item Code (Blank to Exit): " TO cItem
+      cItem = UPPER(TRIM(cItem))
+      IF cItem = ""
+         EXIT
+      ENDIF
+
+      SEEK cItem
+      IF FOUND()
+         ? "Item  : " + DESC
+         ? "Price : " + STR(PRICE, 8, 2) + " | Stock: " + STR(QTY_HAND, 5)
+         INPUT "Add Stock Qty: " TO nQty
+         REPLACE QTY_HAND WITH QTY_HAND + nQty
+      ELSE
+         ACCEPT "Description : " TO cDesc
+         INPUT "Unit Price  : " TO nPrice
+         INPUT "Initial Qty : " TO nQty
+         APPEND BLANK
+         REPLACE ITEM_ID WITH cItem, DESC WITH cDesc, PRICE WITH nPrice, QTY_HAND WITH nQty
+      ENDIF
+      ACCEPT "Continue? (Y/N): " TO cCont
+      IF UPPER(TRIM(cCont)) = "N"
+         EXIT
+      ENDIF
+   ENDDO
+   USE
+RETURN
+
+*---------------------------------------------------------------------
+* MODULE 3: RELATIONAL INVOICING
+*---------------------------------------------------------------------
+PROCEDURE SalesModule
+   SELECT 1
+   USE CUSTOMER INDEX CUSTOMER
+   SELECT 2
+   USE INVENT INDEX INVENT
+   SELECT 3
+   USE INVOICE
+
+   CLEAR
+   ? "------------------------------------------------------------"
+   ? "                       CREATE INVOICE"
+   ? "------------------------------------------------------------"
+   ACCEPT "Customer ID : " TO cCust
+   cCust = UPPER(TRIM(cCust))
+   SELECT 1
+   SEEK cCust
+   IF .NOT. FOUND()
+      ? "ERROR: Customer not found."
+      CLOSE DATABASES
+      RETURN
+   ENDIF
+   ? "Customer    : " + TRIM(NAME)
+
+   ACCEPT "Item Code   : " TO cItem
+   cItem = UPPER(TRIM(cItem))
+   SELECT 2
+   SEEK cItem
+   IF .NOT. FOUND()
+      ? "ERROR: Item not found."
+      CLOSE DATABASES
+      RETURN
+   ENDIF
+   ? "Product     : " + TRIM(DESC) + " (In Stock: " + LTRIM(STR(QTY_HAND)) + ")"
+
+   INPUT "Order Qty   : " TO nOrderQty
+   IF nOrderQty <= 0 .OR. nOrderQty > QTY_HAND
+      ? "ERROR: Invalid or insufficient stock."
+      CLOSE DATABASES
+      RETURN
+   ENDIF
+
+   nTotal = nOrderQty * PRICE
+
+   SELECT 2
+   REPLACE QTY_HAND WITH QTY_HAND - nOrderQty
+   SELECT 1
+   REPLACE BALANCE WITH BALANCE + nTotal
+   SELECT 3
+   APPEND BLANK
+   REPLACE CUST_ID WITH cCust, ITEM_ID WITH cItem, QTY WITH nOrderQty, TOTAL WITH nTotal
+
+   ? "Invoice Posted! Total Amount: " + STR(nTotal, 10, 2)
+   CLOSE DATABASES
+RETURN
+
+*---------------------------------------------------------------------
+* MODULE 4: INVENTORY VALUATION REPORT (simple, no screen coordinates)
+*---------------------------------------------------------------------
+PROCEDURE StockReport
+   USE INVENT INDEX INVENT
+   CLEAR
+   ? "------------------------------------------------------------"
+   ? "          INVENTORY STOCK & VALUATION REPORT"
+   ? "------------------------------------------------------------"
+   ? "CODE      DESCRIPTION                PRICE      QTY    TOTAL VALUE"
+   GO TOP
+   nGrandTot = 0
+   DO WHILE .NOT. EOF()
+      nLineVal = PRICE * QTY_HAND
+      nGrandTot = nGrandTot + nLineVal
+      ? ITEM_ID + "  " + DESC + "  " + STR(PRICE, 8, 2) + "  " + STR(QTY_HAND, 5) + "  " + STR(nLineVal, 11, 2)
+      SKIP
+   ENDDO
+   ? "------------------------------------------------------------"
+   ? "TOTAL VALUE: " + STR(nGrandTot, 11, 2)
+   USE
+RETURN

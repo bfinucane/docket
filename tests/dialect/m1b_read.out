@@ -1,0 +1,12 @@
+#  ROWID  NAME   CITY
+1  1      Smith  Berlin
+2  3      Adams  Berlin
+3  2      Jones  Munich
+Smith
+Adams
+#  NAME
+1  Smith
+2  Adams
+2
+1  Smith
+2  Adams

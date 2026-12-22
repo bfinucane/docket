@@ -1,0 +1,14 @@
+Brown Hamburg 50
+#  NAME   CITY
+1  Smith  Berlin
+2  Jones  Munich
+3  Adams  Berlin
+4  Brown  Hamburg
+Deleted 1 record(s).
+SET DELETE is OFF: deleted rows remain visible and marked (*). Use SET DELETE ON to hide them from commands.
+#  NAME
+1  Smith
+2  Jones
+3  Adams
+Recalled 1 record(s).
+Brown

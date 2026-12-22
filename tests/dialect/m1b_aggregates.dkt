@@ -1,0 +1,11 @@
+* M1b aggregates
+USE ORDERS
+SUM AMOUNT TO total
+? total
+COUNT TO n
+? n
+AVERAGE AMOUNT TO avg
+? avg
+SUM AMOUNT FOR CUSTNO = "1001"
+COUNT
+.quit

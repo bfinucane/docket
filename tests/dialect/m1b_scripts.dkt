@@ -1,0 +1,15 @@
+* M1b scripts/control flow
+USE CUSTOMERS
+STORE 0 TO berlin
+STORE 0 TO other
+GO TOP
+DO WHILE .NOT. EOF()
+  IF CITY = "Berlin"
+    STORE berlin + 1 TO berlin
+  ELSE
+    STORE other + 1 TO other
+  ENDIF
+  SKIP
+ENDDO
+? berlin, other
+.quit
