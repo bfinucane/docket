@@ -80,6 +80,16 @@ pub trait TableStore: Send {
         true
     }
 
+    /// Optional server rowset query (`POST /v1/rowsets/execute`). Clients MUST
+    /// gate on the engine's `supportsRowsetQuery` capability and never probe.
+    fn supports_rowset_query(&self) -> bool {
+        false
+    }
+
+    fn execute_rowset(&self, _request: &serde_json::Value) -> Result<serde_json::Value> {
+        Err(crate::error::DocketError::unsupported("rowset query"))
+    }
+
     /// A second store handle for a fresh per-call session. HTTP stores share
     /// the engine token; the mock clones its in-memory tables.
     fn fork(&self) -> Box<dyn TableStore>;

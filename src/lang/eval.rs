@@ -277,6 +277,19 @@ fn eval_call(name: &str, args: &[Expr], ctx: &Context) -> Result<Value> {
         }
         return Ok(Value::Date(today()));
     }
+    if upper == "YEAR" {
+        if args.len() != 1 {
+            return Err(arity("YEAR", 1, args.len()));
+        }
+        let text = eval(&args[0], ctx)?.text();
+        let year = text
+            .get(..4)
+            .and_then(|part| part.parse::<f64>().ok())
+            .ok_or_else(|| {
+                DocketError::new("invalid_argument", "YEAR expects a date like YYYY-MM-DD.")
+            })?;
+        return Ok(Value::Num(year));
+    }
     if upper == "DTOC" {
         if args.len() != 1 {
             return Err(arity("DTOC", 1, args.len()));

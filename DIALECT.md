@@ -85,6 +85,27 @@ RECALL [<scope>] [FOR <cond>] [WHILE <cond>]
   suppresses those messages. `.status` shows all SET flags. The Browser is always an all-rows
   view and marks deleted rows `*`, regardless of `SET DELETE`.
 
+### Rowset pipeline (client first slice)
+
+```
+LOCAL name := table
+  |> WHERE(expr)
+  |> EXTEND(alias := expr, ...)
+  |> PROJECT(col, ...)
+  |> GROUP BY(expr, ...)
+  |> SUMMARIZE(alias := SUM/COUNT/AVG/MIN/MAX(...), ...)
+  |> ORDER BY(expr [ASC|DESC], ...)
+  |> LIMIT(n)
+LIST ROWSET name
+```
+
+- The source is the base table's live rows; it does not inherit the current cursor filter/order.
+- `=` follows `SET EXACT` (prefix when OFF), `==` is always exact, and `:=` is assignment/named
+  output, never comparison.
+- `LOOKUP` and `WINDOW` are not implemented in this slice and fail as `unsupported`; their
+  server semantics are in handoff 042. With `supportsRowsetQuery`, the engine executes the
+  pipeline and Docket applies any unpushed suffix locally; otherwise the client stages run.
+
 ### Order, seek, filter
 
 ```

@@ -147,6 +147,10 @@ Docs policy: design decisions go in [DESIGN.md](DESIGN.md); dialect in
   DELETE warns when `SET DELETE OFF`; `SET TALK OFF` suppresses the message.
 - **Browser ROWID duplicate — 2026-12-20.** Auto `ROWID` key hidden from Browser/state columns
   (the `#` recno remains); meaningful custom key fields still show. APIs/CSV unchanged.
+- **Web Terminal layout — 2026-12-25.** Terminal fills the available window height
+  (`calc(100vh - 6rem)`), wraps output at 160 columns instead of 80, keeps scrollback
+  (up to 5000 lines), and has visible vertical/horizontal scrollbars when needed. The
+  50×80 `@`/`READ` form screen is unchanged.
 - **SET switches — 2026-12-20.** Browser toolbar shows DELETE/EXACT/TALK/HEADING/CENTURY as
   green/grey toggle switches instead of ON/OFF words; clicking runs the corresponding SET and
   refreshes. The DELETE switch changes command visibility only, not Browser rows.
@@ -158,14 +162,27 @@ Docs policy: design decisions go in [DESIGN.md](DESIGN.md); dialect in
   indexed column headers and a Sort selector call `SET ORDER TO`; Clear filter. A sticky
   bottom bar shows equivalent `USE`, `SET ORDER TO`, `SET FILTER TO` commands. The Browser is
   session-state-driven, not a stored statement. Sort requires an engine index.
-- **Handoff 040 Docket half — 2026-12-21.** `POST /api/headless/execute` for MiniSheet
-  inline Docket actions: fresh read-only `Session` per call, typed scalar `params` injected as
-  memory variables, `limits {rows,ms}`, `{ok,output,vars,elapsedMs}` / nested typed error
-  `{ok:false,error:{code,message,line}}`; no `scriptKey`, no writes/terminal commands,
-  `DO <file>` rejected, `readOnly:false` rejected. Tests 84 + 6; live success + error shapes.
-  Requires the gateway to hold a Patricia credential (start with `--user`/token or log in);
-  browser-only launcher returns `unauthorized` for MiniSheet until authenticated.
-- **84 unit + 6 golden transcripts** (`m0`, `m1b_read`, `m1b_write`, `m1b_relation`,
+- **Handoff 040/041 Docket half — 2026-12-21.** `POST /api/headless/execute` for MiniSheet
+  inline Docket actions: fresh `Session` per call, typed scalar `params` injected as memory
+  variables, `limits {rows,ms}`, `{ok,output,vars,elapsedMs}` / nested typed error
+  `{ok:false,error:{code,message,line}}`; inline `script` only (`scriptKey` rejected).
+  Omitted/`readOnly:true` is read-only; **`readOnly:false` is the explicit writable headless
+  opt-in** (handoff 041/D45): writes allowed, terminal/screen/interactive commands still
+  rejected, no confirmation/idempotency. Tests 86 + 6; live mock write + read-only/terminal
+  error shapes. Requires a Patricia credential in the gateway (start with `--user`/token or
+  log in); browser-only launcher returns `unauthorized` to MiniSheet until authenticated.
+- **Pipeline client slice — 2026-12-25.** Handoffs 042 (server pushdown/contract) and 043
+  (consumer result shape) created. Docket parser/rowset model implements `LOCAL name :=
+  table |> WHERE/EXTEND/PROJECT/GROUP BY/SUMMARIZE/ORDER BY/LIMIT` and `LIST ROWSET`; `=`
+  follows `SET EXACT`, `==` is exact, `:=` is assignment/named output. `LOOKUP`/`WINDOW` are
+  typed unsupported; no radix-prefix claim. **Server switch:** the new engine
+  (`supportsRowsetQuery: true`) now executes `POST /v1/rowsets/execute`; Docket maps the AST,
+  validates `pushed`/`rowCount`, and keeps the client stages as fallback/remainder. Live
+  pipeline + group tests; `RECNO()` rejection proves server path. Runnable example:
+  `scripts/PIPELINE-DEMO.dkt` (run `DO scripts/PIPELINE-DEMO.dkt`; grouped list capped at
+  top 5 so both lists fit the 50-line viewport).
+  Tests 90 + 6.
+- **90 unit + 6 golden transcripts** (`m0`, `m1b_read`, `m1b_write`, `m1b_relation`,
   `m1b_aggregates`, `m1b_scripts`).
 - **Dataset adapter prototype — engine tree, unpromoted 2026-12-12.** Record tables are
   synthesized as read-only cubes (`<table>.<field>` dimensions, `<table>.Measures` with

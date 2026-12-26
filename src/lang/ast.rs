@@ -136,6 +136,24 @@ pub enum GoTarget {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct Pipeline {
+    pub source: String,
+    pub stages: Vec<PipelineStage>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum PipelineStage {
+    Where(Expr),
+    Extend(Vec<(String, Expr)>),
+    Project(Vec<String>),
+    GroupBy(Vec<(String, Expr)>),
+    Summarize(Vec<(String, Expr)>),
+    OrderBy(Vec<(Expr, bool)>),
+    Limit(usize),
+    Unsupported(&'static str),
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Command {
     Use {
         table: Option<String>,
@@ -203,5 +221,10 @@ pub enum Command {
         exprs: Vec<Expr>,
         newline: bool,
     },
+    Local {
+        name: String,
+        pipeline: Pipeline,
+    },
+    ListRowSet(String),
     Deferred(&'static str),
 }

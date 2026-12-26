@@ -401,13 +401,17 @@ pub const HTML: &str = r#"<!doctype html>
   th, td { border-bottom: 1px solid var(--line); padding: .3rem .55rem; text-align: left; white-space: nowrap; }
   th { background: #f4f4f4; position: sticky; top: 0; }
   tbody tr.current { background: #eef4ff; }
-  #terminal { display: flex; flex-direction: column; height: calc(100vh - 8rem); }
+  #terminal { display: flex; flex-direction: column; height: calc(100vh - 6rem); min-height: 0; }
   #log { display: none; }
-  #term-screen-wrap { position: relative; flex: 1; background: #000; color: #ddd;
-                      overflow: auto; --screen-line: 1.15; }
+  #term-screen-wrap { position: relative; flex: 1; min-height: 0; background: #000;
+                      color: #ddd; overflow: auto; --screen-line: 1.15;
+                      scrollbar-color: #5a6b7d #0d1117; }
+  #term-screen-wrap::-webkit-scrollbar { width: 12px; height: 12px; }
+  #term-screen-wrap::-webkit-scrollbar-thumb { background: #5a6b7d; border-radius: 6px; }
+  #term-screen-wrap::-webkit-scrollbar-track { background: #0d1117; }
   #term-screen { margin: 0; padding: .5rem; box-sizing: border-box;
                  font: 14px ui-monospace, monospace; line-height: 1.15; white-space: pre;
-                 min-height: calc(50 * 1.15em); }
+                 min-height: 100%; }
   #term-form { position: absolute; left: 0; right: 0; margin: 0; height: 1.15em;
                font-size: 14px; }
   #term-form input { position: absolute; left: calc(.5rem + 8ch); right: .5rem;
@@ -621,7 +625,10 @@ function setTab(name) {
   $('tab-browser').classList.toggle('active', name === 'browser');
   $('tab-terminal').classList.toggle('active', terminal);
   $('tab-files').classList.toggle('active', files);
-  if (terminal) $('command').focus();
+  if (terminal) {
+    $('command').focus();
+    $('term-screen-wrap').scrollTop = $('term-screen-wrap').scrollHeight;
+  }
   if (files && !filesLoaded) loadFiles();
 }
 
@@ -1157,16 +1164,22 @@ function renderTerminal() {
       if (!part.length) {
         lines.push('');
       } else {
-        for (let i = 0; i < part.length; i += 80) lines.push(part.slice(i, i + 80));
+        // The web terminal is wider than the 50x80 form screen. Wrap at a
+        // generous 160 columns; the pane itself scrolls both axes when needed.
+        for (let i = 0; i < part.length; i += 160) lines.push(part.slice(i, i + 160));
       }
     }
   }
-  const visible = lines.slice(-49);
+  // Keep terminal scrollback so a long LIST does not appear to erase earlier
+  // output. Forms still replace this pane with the fixed 50x80 screen.
+  const visible = lines.slice(-5000);
   const promptRow = visible.length;
   $('term-screen').textContent = visible.join('\n') + (visible.length ? '\n' : '') + 'Docket> ';
   // The command input is on the prompt line, immediately after the output, not
   // pinned to the bottom of the 50-row screen.
   $('term-form').style.top = `calc(0.5rem + ${promptRow * 1.15}em)`;
+  const wrap = $('term-screen-wrap');
+  wrap.scrollTop = wrap.scrollHeight;
 }
 
 function showForm(form) {

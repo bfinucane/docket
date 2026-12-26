@@ -781,17 +781,10 @@ fn headless_execute(store: Box<dyn TableStore>, body: &[u8]) -> (&'static str, J
             None,
         );
     };
-    if let Some(read_only) = request.get("readOnly") {
-        match read_only.as_bool() {
-            Some(true) => {}
-            Some(false) => {
-                return headless_error(
-                    "400 Bad Request",
-                    "unsupported_headless",
-                    "Writes are not supported in the headless profile.",
-                    None,
-                )
-            }
+    let mut read_only = true;
+    if let Some(read_only_value) = request.get("readOnly") {
+        match read_only_value.as_bool() {
+            Some(value) => read_only = value,
             None => {
                 return headless_error(
                     "400 Bad Request",
@@ -933,7 +926,11 @@ fn headless_execute(store: Box<dyn TableStore>, body: &[u8]) -> (&'static str, J
     }
 
     let start = Instant::now();
-    let mut shell = Shell::new_headless(session);
+    let mut shell = if read_only {
+        Shell::new_headless(session)
+    } else {
+        Shell::new_headless_writable(session)
+    };
     shell.set_headless_deadline(start + Duration::from_millis(ms_limit));
     let output = match run_script(&mut shell, script) {
         Ok(output) => output,
@@ -1492,6 +1489,48 @@ mod tests {
     }
 
     #[test]
+    fn headless_writes_only_with_explicit_read_only_false() {
+        let session = session();
+        let script = "USE CUSTOMERS\nAPPEND BLANK\n\
+                      REPLACE NAME WITH cName, CITY WITH cCity, BALANCE WITH nBalance\n\
+                      ? NAME, CITY, BALANCE\n? RECCOUNT()";
+        let params = json!({ "cName": "Writer", "cCity": "Rome", "nBalance": 42.5 });
+        let (status, written) = run_headless(
+            &session,
+            json!({ "script": script, "params": params, "readOnly": false }),
+        );
+        assert_eq!(status, "200 OK");
+        assert_eq!(written["ok"], true);
+        let output = written["output"].as_str().unwrap_or("");
+        assert!(output.contains("Writer"), "output: {}", output);
+        assert!(output.contains("Rome"), "output: {}", output);
+        assert!(output.contains("4"), "output: {}", output);
+
+        let (_, default_read_only) = run_headless(&session, json!({ "script": script }));
+        assert_eq!(default_read_only["error"]["code"], "read_only");
+        assert_eq!(default_read_only["error"]["line"], 2);
+        let (_, explicit_read_only) =
+            run_headless(&session, json!({ "script": script, "readOnly": true }));
+        assert_eq!(explicit_read_only["error"]["code"], "read_only");
+    }
+
+    #[test]
+    fn headless_terminal_commands_stay_rejected_in_both_modes() {
+        let session = session();
+        for read_only in [true, false] {
+            for script in ["CLEAR", "READ", "@ 2,2 SAY \"x\"", "ACCEPT \"x\" TO x"] {
+                let (_, response) =
+                    run_headless(&session, json!({ "script": script, "readOnly": read_only }));
+                assert_eq!(
+                    response["error"]["code"], "unsupported_headless",
+                    "mode {} script {}",
+                    read_only, script
+                );
+            }
+        }
+    }
+
+    #[test]
     fn headless_enforces_limits_and_rejects_forward_shapes() {
         let session = session();
         let (_, too_many) = run_headless(
@@ -1512,8 +1551,8 @@ mod tests {
             }),
         );
         assert_eq!(timed_out["error"]["code"], "timeout");
-        let (_, read_only) = run_headless(&session, json!({ "script": "? 1", "readOnly": false }));
-        assert_eq!(read_only["error"]["code"], "unsupported_headless");
+        let (_, read_only) = run_headless(&session, json!({ "script": "? 1", "readOnly": "no" }));
+        assert_eq!(read_only["error"]["code"], "invalid_argument");
         let (_, script_key) = run_headless(
             &session,
             json!({ "scriptKey": "scripts/customer.dkt", "params": {} }),
@@ -1706,6 +1745,73 @@ mod tests {
         assert!(state["filter"].as_str().unwrap_or("").contains("CITY"));
         let page = web::rows(&mut session, &HashMap::new()).expect("rows");
         assert_eq!(page["total"], 2);
+    }
+
+    #[test]
+    fn pipeline_where_extend_project_order_limit() {
+        let mut session = session();
+        web::execute(
+            &mut session,
+            "LOCAL q := CUSTOMERS |> WHERE(NAME == \"Smith\") |> \
+             EXTEND(double_balance := BALANCE * 2) |> PROJECT(NAME, double_balance) |> \
+             ORDER BY(double_balance DESC) |> LIMIT(1)",
+        )
+        .expect("pipeline");
+        let listed = web::execute(&mut session, "LIST ROWSET q").expect("list rowset");
+        let output = listed["output"].as_str().unwrap_or("");
+        assert!(output.contains("NAME"));
+        assert!(output.contains("Smith"));
+        assert!(output.contains("241"));
+        assert!(!output.contains("Adams"));
+    }
+
+    #[test]
+    fn pipeline_group_and_summarize() {
+        let mut session = session();
+        web::execute(
+            &mut session,
+            "LOCAL totals := CUSTOMERS |> GROUP BY(CITY) |> \
+             SUMMARIZE(n := COUNT(), total := SUM(BALANCE)) |> ORDER BY(total DESC)",
+        )
+        .expect("group");
+        let listed = web::execute(&mut session, "LIST ROWSET totals").expect("list rowset");
+        let output = listed["output"].as_str().unwrap_or("");
+        assert!(output.contains("CITY"));
+        assert!(output.contains("Berlin"));
+        assert!(output.contains("2"));
+        assert!(output.contains("120.5"));
+        assert!(output.contains("Munich"));
+    }
+
+    #[test]
+    fn pipeline_keeps_xbase_equality_semantics() {
+        let mut session = session();
+        web::execute(&mut session, "LOCAL q := CUSTOMERS |> WHERE(NAME = \"Sm\")")
+            .expect("prefix filter");
+        let listed = web::execute(&mut session, "LIST ROWSET q").expect("list");
+        assert!(listed["output"].as_str().unwrap_or("").contains("Smith"));
+
+        web::execute(&mut session, "SET EXACT ON").expect("exact");
+        web::execute(
+            &mut session,
+            "LOCAL q := CUSTOMERS |> WHERE(NAME == \"Sm\")",
+        )
+        .expect("exact filter");
+        let listed = web::execute(&mut session, "LIST ROWSET q").expect("list");
+        assert!(!listed["output"].as_str().unwrap_or("").contains("Smith"));
+    }
+
+    #[test]
+    fn pipeline_lookup_and_window_are_loudly_unsupported() {
+        let mut session = session();
+        for stage in [
+            "LOOKUP(customers, ON: cust_id)",
+            "WINDOW(running := SUM(amount) OVER (ORDER BY date))",
+        ] {
+            let error = web::execute(&mut session, &format!("LOCAL q := CUSTOMERS |> {}", stage))
+                .expect_err("must be unsupported");
+            assert_eq!(error.code, "unsupported");
+        }
     }
 
     #[test]

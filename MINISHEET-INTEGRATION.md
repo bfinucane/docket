@@ -2,8 +2,11 @@
 
 Status: **slice 1 implemented (2026-12-21, handoff 040 / D44)** — inline `script` only, typed
 `params`, fresh read-only Docket session, `output`/`vars`/`elapsedMs` returned, output shown in
-the MiniSheet action status. Saved `.dkt` keys and result binding are later slices. Docket
-route: `POST /api/headless/execute`; MiniSheet proxy: `/docket/api/headless/execute`.
+the MiniSheet action status. The write slice (handoff 041/D45) accepts explicit
+`readOnly:false` for a fresh writable headless session; writes run immediately (no prompt or
+idempotency key), while terminal/screen/interactive commands stay rejected. Saved `.dkt` keys
+and result binding are later slices. Docket route: `POST /api/headless/execute`; MiniSheet
+proxy: `/docket/api/headless/execute`.
 Owners: **Docket** (script execution + HTTP API) and **MiniSheet** (action type + UI); Patricia
 owns the rows. This is an app-level interface, not an engine wire contract.
 

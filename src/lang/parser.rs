@@ -5,6 +5,12 @@ use super::lexer::{lex, Token};
 use crate::error::{DocketError, Result};
 
 pub fn parse(input: &str) -> Result<Command> {
+    if let Some(command) = super::pipeline::parse_local(input)? {
+        return Ok(command);
+    }
+    if let Some(command) = super::pipeline::parse_list_rowset(input)? {
+        return Ok(command);
+    }
     let input = quote_file_clause(input, "APPEND", "FROM");
     let input = quote_file_clause(&input, "COPY", "TO");
     let tokens = lex(&input)?;

@@ -61,6 +61,8 @@ pub fn command_is_read_only(command: &Command) -> bool {
             | Command::SetRelation { .. }
             | Command::Aggregate { .. }
             | Command::Print { .. }
+            | Command::Local { .. }
+            | Command::ListRowSet(_)
     )
 }
 
@@ -134,6 +136,32 @@ pub fn execute(session: &mut Session, command: Command) -> Result<String> {
             options,
         } => aggregate_command(session, kind, &exprs, &vars, &options),
         Command::Print { exprs, newline } => print_command(session, &exprs, newline),
+        Command::Local { name, pipeline } => {
+            let rowset = crate::lang::rowset::evaluate_with_pushdown(session, &pipeline)?;
+            let count = rowset.rows.len();
+            session.rowsets.insert(name.clone(), rowset);
+            if session.set.talk {
+                Ok(format!("Rowset {}: {} row(s).\n", name, count))
+            } else {
+                Ok(String::new())
+            }
+        }
+        Command::ListRowSet(name) => {
+            let rowset = session
+                .rowsets
+                .get(&name)
+                .or_else(|| {
+                    session
+                        .rowsets
+                        .iter()
+                        .find(|(key, _)| key.eq_ignore_ascii_case(&name))
+                        .map(|(_, rowset)| rowset)
+                })
+                .ok_or_else(|| {
+                    DocketError::new("not_found", format!("Rowset '{}' is not defined.", name))
+                })?;
+            Ok(rowset.format())
+        }
         Command::Deferred(name) => Err(DocketError::unsupported(name)),
     }
 }

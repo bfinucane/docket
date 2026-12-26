@@ -2,6 +2,7 @@
 
 use crate::error::{DocketError, Result};
 use crate::lang::ast::Expr;
+use crate::lang::rowset::RowSet;
 use crate::screen::Screen;
 use crate::store::TableStore;
 use crate::wire::{Row, TableDef, Value};
@@ -61,6 +62,7 @@ pub struct Session {
     pub areas: Vec<Area>,
     pub current: usize,
     pub vars: BTreeMap<String, Value>,
+    pub rowsets: BTreeMap<String, RowSet>,
     pub set: SetState,
     pub store: Box<dyn TableStore>,
     pub screen: Screen,
@@ -72,6 +74,7 @@ impl Session {
             areas: vec![Area::default()],
             current: 0,
             vars: BTreeMap::new(),
+            rowsets: BTreeMap::new(),
             set: SetState::default(),
             store,
             screen: Screen::new(),

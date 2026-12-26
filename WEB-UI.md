@@ -74,7 +74,9 @@ A **50×80 text screen**, not an HTML footer:
 - `DO scripts/...` runs a Patricia-hosted `.dkt` script in the same session; `.files [prefix]`
   lists metadata keys. Scripts can write; `ACCEPT`/`INPUT` are answered through
   `/api/pending` + `/api/input` (the prompt is inline; the terminal input answers it);
-- no PTY, no full-screen terminal; this keeps the browser the only renderer.
+- no PTY, no full-screen terminal; this keeps the browser the only renderer. The web
+  Terminal fills the available height, wraps at 160 columns, retains scrollback and has
+  scrollbars; `@`/`READ` forms still use the fixed 50×80 screen.
 
 ## 3. Session model
 

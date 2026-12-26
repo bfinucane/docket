@@ -106,6 +106,19 @@ output and errors. `BROWSE` (full-screen grid) is a later milestone.
   view to a Docket-server file (relative paths resolve from the Docket directory). Default
   `TYPE DELIMITED`/comma; writes a header and existing non-key fields, CSV-quoted as needed.
   Round-trips with `APPEND FROM`; never alters the table.
+- **Read-only rowset pipeline (client slice) — 2026-12-25.** `LOCAL name := table |> WHERE(...) |>
+  EXTEND(alias := expr, ...) |> PROJECT(cols...) |> GROUP BY(expr...) |>
+  SUMMARIZE(alias := SUM/COUNT/AVG/MIN/MAX(...)) |> ORDER BY(expr [DESC]) |> LIMIT(n)`.
+  `LIST ROWSET name` previews it. The source is the base table's live rows (not the current
+  cursor filter/order); the internal auto `ROWID` is hidden. `=`/`==` use the normal Docket
+  evaluator (`=` follows `SET EXACT`, `==` is always exact); `:=` is assignment/named output.
+  `LOOKUP` and `WINDOW` are typed `unsupported` until their semantics/server execution land
+  (handoff 042). When the engine reports `supportsRowsetQuery` (new engine), Docket sends the
+  pipeline to `POST /v1/rowsets/execute` and applies any unpushed suffix locally; when the
+  capability is absent it executes the same stages client-side. Result consumers are asked in
+  handoff 043. A runnable sample is [scripts/PIPELINE-DEMO.dkt](scripts/PIPELINE-DEMO.dkt)
+  (semicolon line continuations; `INVENT` filter/extend/project/order/limit and
+  group/summarize, with the grouped example capped to top 5 so both lists fit the screen).
 - **`HELP`** (and `.help`) lists the common command-line commands; `HELP` works in the CLI,
   web Terminal, and scripts.
 - The web UI has a Docket favicon (`favicon.svg`: table grid + amber cursor), served at
@@ -114,7 +127,7 @@ output and errors. `BROWSE` (full-screen grid) is a later milestone.
   and subtitle, pill nav buttons, light `#e9edf1` workspace with white Browser panel, and a
   centered white sign-in card with brand mark, fields and primary button. Terminal/editor stay
   dark.
-- `cargo test --offline` — 84 unit tests + 6 golden transcripts. The live wire test is ignored
+- `cargo test --offline` — 90 unit tests + 6 golden transcripts. The live wire test is ignored
   by default: `$env:DOCKET_ENGINE='http://127.0.0.1:8095'; cargo test --offline --test
   wire_live -- --ignored`.
 - Dependencies: `serde`/`serde_json`, `crossterm`; HTTP client and gateway use `std::net`.
@@ -198,7 +211,11 @@ Request:
   variables before the first line. Names must match `[A-Za-z_][A-Za-z0-9_]*` and be unique
   case-insensitively. Values are data, never interpolated as code. Final `vars` uses
   string/number/boolean/null.
-- `readOnly:false` is rejected with `unsupported_headless`.
+- `readOnly` omitted/`true` keeps the read-only profile; **`readOnly:false`** is the explicit
+  writable opt-in (handoff 041/D45): a fresh writable headless session where writes such as
+  `APPEND`/`REPLACE` are allowed. Terminal/screen/interactive commands remain rejected in both
+  modes; there is no confirmation prompt or idempotency key. A non-boolean `readOnly` is
+  `invalid_argument`.
 - Writes and terminal/screen commands are rejected: `read_only` for writes and
   `unsupported_headless` for `CLEAR`, `@`/`READ`, `BROWSE`, `ACCEPT`/`INPUT`, `WAIT`, `HELP`,
   dot commands, `INKEY`, and `DO <file>`. `DO <procedure>` within the inline script still works.

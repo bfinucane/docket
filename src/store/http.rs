@@ -102,6 +102,21 @@ impl TableStore for HttpStore {
         self.current_token().is_some()
     }
 
+    fn supports_rowset_query(&self) -> bool {
+        self.get("/v1/capabilities")
+            .ok()
+            .and_then(|value| {
+                value
+                    .get("supportsRowsetQuery")
+                    .and_then(serde_json::Value::as_bool)
+            })
+            .unwrap_or(false)
+    }
+
+    fn execute_rowset(&self, request: &serde_json::Value) -> Result<serde_json::Value> {
+        self.post("/v1/rowsets/execute", request)
+    }
+
     fn fork(&self) -> Box<dyn TableStore> {
         Box::new(self.clone())
     }

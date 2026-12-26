@@ -1,0 +1,41 @@
+*=====================================================================
+* PIPELINE-DEMO.DKT - Docket read-only rowset pipeline example
+*
+* Run with the new engine (supportsRowsetQuery=true). Docket pushes the
+* pipeline to POST /v1/rowsets/execute; on an older engine it runs the
+* same stages client-side.
+*
+* Syntax reminders:
+*   :=  assignment / named output (never comparison)
+*   ==  always exact equality
+*   =   xBase equality (prefix when SET EXACT OFF, exact when ON)
+*
+* Semicolons continue a LOCAL pipeline across lines.
+* LOOKUP and WINDOW are not part of this slice.
+*=====================================================================
+
+SET TALK ON
+SET EXACT ON
+
+* Filter -> computed column -> projection -> sort -> limit.
+LOCAL top_stock := INVENT ;
+  |> WHERE(PRICE > 0) ;
+  |> EXTEND(stock_value := PRICE * QTY_HAND) ;
+  |> PROJECT(ITEM_ID, PRICE, QTY_HAND, stock_value) ;
+  |> ORDER BY(stock_value DESC) ;
+  |> LIMIT(3)
+
+LIST ROWSET top_stock
+
+* Group -> summarize -> sort. COUNT() counts rows in each group.
+LOCAL stock_by_item := INVENT ;
+  |> WHERE(PRICE > 0) ;
+  |> GROUP BY(ITEM_ID) ;
+  |> SUMMARIZE(units := SUM(QTY_HAND), stock_value := SUM(PRICE * QTY_HAND)) ;
+  |> ORDER BY(stock_value DESC) ;
+  |> LIMIT(5)
+
+LIST ROWSET stock_by_item
+
+? "Pipeline demo complete."
+* .quit

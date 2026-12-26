@@ -73,6 +73,15 @@ impl Shell {
         }
     }
 
+    pub fn new_headless_writable(session: Session) -> Self {
+        Self {
+            session,
+            read_only: false,
+            headless: true,
+            deadline: None,
+        }
+    }
+
     pub fn set_headless_deadline(&mut self, deadline: Instant) {
         self.deadline = Some(deadline);
     }
